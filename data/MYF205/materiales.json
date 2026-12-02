@@ -18,10 +18,24 @@
   {
     "id": "hito1_video",
     "tipo": "video",
-    "archivo": "HitoN1 - Video - Trap Neurocráneo I.mp4",
-    "tema": "Trap Neurocráneo I",
-    "titulo": "Video: Trap Neurocráneo I",
-    "descripcion": ""
+    "archivo": "HitoN1 - Video - Parte 1 - Neurocráneo - Los huesos.mp4",
+    "partes": [
+      {
+        "titulo": "Los huesos",
+        "archivo": "HitoN1 - Video - Parte 1 - Neurocráneo - Los huesos.mp4"
+      },
+      {
+        "titulo": "Fosas craneales y articulaciones",
+        "archivo": "HitoN1 - Video - Parte 2 - Neurocráneo - Fosas craneales y articulaciones.mp4"
+      },
+      {
+        "titulo": "Puntos craneométricos",
+        "archivo": "HitoN1 - Video - Parte 3 - Neurocráneo - Puntos craneométricos.mp4"
+      }
+    ],
+    "tema": "Neurocráneo: huesos, fosas craneales, articulaciones y puntos craneométricos",
+    "titulo": "Video: Neurocráneo — huesos, fosas y articulaciones, y puntos craneométricos",
+    "descripcion": "Explicación del contenido de la Clase 1 en tres partes (unos 5 minutos en total): los huesos del neurocráneo, las fosas craneales y sus articulaciones, y los puntos craneométricos."
   },
   {
     "id": "hito2_cancion",
