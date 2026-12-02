@@ -68,6 +68,23 @@ Campos:
   cuándo ofrecerlo — mientras más se parezca a como nombras los temas en tus clases, mejor.
 - "titulo" y "descripcion": lo que el tutor le muestra al estudiante cuando lo ofrece.
 
+Material en varias partes (ej. un video largo dividido en 3): en vez de una entrada por parte, usa UNA
+sola entrada con "partes" (el estudiante las ve en pestañas, en orden, y cuenta como UN material para
+las insignias). "archivo" debe ser el de la primera parte:
+
+  {
+    "id": "hito1_video",
+    "tipo": "video",
+    "archivo": "Hito1 - Video - Parte 1.mp4",
+    "partes": [
+      {"titulo": "Los huesos", "archivo": "Hito1 - Video - Parte 1.mp4"},
+      {"titulo": "Puntos craneométricos", "archivo": "Hito1 - Video - Parte 2.mp4"}
+    ],
+    "tema": "Neurocráneo",
+    "titulo": "Video: Neurocráneo",
+    "descripcion": "..."
+  }
+
 El tutor SOLO puede ofrecer materiales que estén en materiales.json — nunca inventa uno. Si un
 archivo no existe o el "archivo" no coincide con el nombre real, el material simplemente no se
 podrá reproducir (se avisa en el chat, no rompe la app).
@@ -730,13 +747,37 @@ def cargar_materiales(cod_materia):
             incompletas += 1
             continue
         ruta_completa = os.path.join(ruta_carpeta, entrada["archivo"])
-        materiales.append({**entrada, "ruta_completa": ruta_completa, "existe": os.path.exists(ruta_completa)})
+        extra = {}
+        # Un material puede venir en varias PARTES (ej. un video largo dividido en 3): "partes" es una
+        # lista de {"titulo", "archivo"}. Cuenta como UN solo material (un id) para el tutor y las insignias.
+        if isinstance(entrada.get("partes"), list):
+            partes = []
+            for parte in entrada["partes"]:
+                if isinstance(parte, dict) and parte.get("archivo"):
+                    ruta_p = os.path.join(ruta_carpeta, parte["archivo"])
+                    partes.append({**parte, "ruta_completa": ruta_p, "existe": os.path.exists(ruta_p)})
+            if partes:
+                extra = {
+                    "partes": partes,
+                    "ruta_completa": partes[0]["ruta_completa"],
+                    "existe": any(p["existe"] for p in partes),
+                }
+        materiales.append({
+            **entrada,
+            **({"ruta_completa": ruta_completa, "existe": os.path.exists(ruta_completa)} if not extra else {}),
+            **extra,
+        })
 
     avisos = []
     if incompletas:
         avisos.append(f"{incompletas} entrada(s) sin 'id' y/o 'archivo' válidos (se ignoraron).")
 
-    faltantes = [m["archivo"] for m in materiales if not m["existe"]]
+    faltantes = []
+    for m in materiales:
+        if m.get("partes"):
+            faltantes += [p["archivo"] for p in m["partes"] if not p["existe"]]
+        elif not m["existe"]:
+            faltantes.append(m["archivo"])
     if faltantes:
         muestra = ", ".join(faltantes[:3]) + ("…" if len(faltantes) > 3 else "")
         avisos.append(
@@ -1569,6 +1610,9 @@ def render_material(material_id, materiales_disponibles, es_nuevo=False):
     etiqueta_tipo = {"cancion": "Canción", "podcast": "Podcast", "video": "Video"}.get(
         entrada.get("tipo"), "Material"
     )
+    _n_partes = len([p for p in (entrada.get("partes") or []) if p.get("existe")])
+    if _n_partes > 1:
+        etiqueta_tipo += f" · {_n_partes} partes"
 
     # OJO: se arma como UNA sola cadena sin saltos de línea ni indentación entre etiquetas. Un
     # bloque de HTML "bonito" con indentación (como antes) hace que Streamlit/Markdown interprete
@@ -1639,8 +1683,21 @@ def mostrar_reproductor_flotante(materiales_disponibles):
                 )
 
             extension = os.path.splitext(entrada["archivo"])[1].lower()
+            partes_ok = [p for p in (entrada.get("partes") or []) if p.get("existe")]
             try:
-                if extension in EXTENSIONES_VIDEO:
+                if len(partes_ok) > 1:
+                    # Material en varias partes: una pestaña por parte, en orden.
+                    # Pestañas cortas ("Parte 1", "Parte 2"...) para que quepan en la ventana flotante; el
+                    # nombre de cada parte va como subtítulo dentro de la pestaña.
+                    pestanas = st.tabs([f"Parte {i + 1}" for i in range(len(partes_ok))])
+                    for pestana, parte in zip(pestanas, partes_ok):
+                        with pestana:
+                            if parte.get("titulo"):
+                                st.caption(f'**{parte["titulo"]}**')
+                            st.video(parte["ruta_completa"])
+                elif len(partes_ok) == 1:
+                    st.video(partes_ok[0]["ruta_completa"])
+                elif extension in EXTENSIONES_VIDEO:
                     st.video(entrada["ruta_completa"])
                 else:
                     st.audio(entrada["ruta_completa"])
