@@ -1322,6 +1322,136 @@ def _perfil_cuestionario():
             st.rerun()
 
 
+def generar_pdf_mapa_estudio(perfil, alumno_nombre, asignatura, ruta_logo, materiales):
+    """PDF imprimible de 'Mi mapa de estudio' (mismo encabezado y pie institucional que las respuestas del tutor)."""
+    try:
+        from reportlab.lib.styles import ParagraphStyle
+        dims = perfil["dims"]
+        res = {"dims": dims, "formatos_top": perfil.get("formatos_top") or [], "versatil": perfil.get("versatil", True)}
+        esc = html.escape
+        ancho_util = LETTER[0] - 2 * MARGEN_LATERAL_PDF
+
+        base = getSampleStyleSheet()
+        e_tit = ParagraphStyle("pf_tit", parent=base["Heading1"], fontSize=20, textColor=colors.HexColor("#3730A3"), spaceAfter=2)
+        e_sub = ParagraphStyle("pf_sub", parent=base["Normal"], fontSize=9, textColor=colors.HexColor("#64748B"), spaceAfter=8)
+        e_h = ParagraphStyle("pf_h", parent=base["Heading3"], fontSize=11.5, textColor=colors.HexColor("#4338CA"), spaceBefore=10, spaceAfter=4)
+        e_n = ParagraphStyle("pf_n", parent=base["Normal"], fontSize=9, leading=12, textColor=colors.HexColor("#334155"))
+        e_chico = ParagraphStyle("pf_chico", parent=e_n, fontSize=7.5, leading=10, textColor=colors.HexColor("#64748B"))
+        e_rot = ParagraphStyle("pf_rot", parent=e_n, fontSize=8, textColor=colors.HexColor("#6366F1"), fontName="Helvetica-Bold")
+        e_val = ParagraphStyle("pf_val", parent=e_n, fontSize=8, alignment=2, fontName="Helvetica-Bold")
+
+        def _barras(dim_lista):
+            filas = []
+            for d in dim_lista:
+                if d not in dims:
+                    continue
+                nombre = PF.DIMENSIONES[d][0]
+                clase, etiqueta = PF.nivel(d, dims[d])
+                if d in ("ans", "pas"):
+                    clase = "neutra"
+                color = {"alta": "#22C55E", "media": "#818CF8", "baja": "#FB923C", "neutra": "#94A3B8"}[clase]
+                w = 7.0 * cm
+                lleno = min(w - 0.05 * cm, max(0.4 * cm, w * (dims[d] - 1) / 4))
+                dib = Table([["", ""]], colWidths=[lleno, w - lleno], rowHeights=[6])
+                dib.setStyle(TableStyle([("BACKGROUND", (0, 0), (0, 0), colors.HexColor(color)),
+                                         ("BACKGROUND", (1, 0), (1, 0), colors.HexColor("#E8ECF4")),
+                                         ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                                         ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 0)]))
+                filas.append([Paragraph(esc(nombre), e_n), dib, Paragraph(esc(etiqueta), e_val)])
+            t = Table(filas, colWidths=[ancho_util * 0.42, 7.0 * cm, ancho_util - ancho_util * 0.42 - 7.0 * cm])
+            t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("TOPPADDING", (0, 0), (-1, -1), 2),
+                                   ("BOTTOMPADDING", (0, 0), (-1, -1), 2)]))
+            return t
+
+        fecha = _fecha_corta(perfil.get("fecha"))
+        story = [Paragraph("Mi mapa de estudio", e_tit),
+                 Paragraph(esc(f"{alumno_nombre} · {asignatura} · {fecha}"), e_sub)]
+
+        sup, mis = PF.superpoder(dims), PF.mision(dims)
+        def _caja(rotulo, d, texto, fondo, borde):
+            cont = [Paragraph(esc(rotulo), e_rot),
+                    Paragraph(f"<b>{esc(PF.DIMENSIONES[d][0])}</b>" if d else "<b>" + esc(texto[0]) + "</b>", e_n),
+                    Paragraph(esc(texto if d else texto[1]), e_chico)]
+            return cont
+        c1 = _caja("TU SUPERPODER", sup, PF.DESCRIPCION_DIM[sup] if sup else
+                   ("Estás construyendo tu método", "Todos estos hábitos se entrenan. Empieza por tu misión de esta semana."), "", "")
+        c2 = _caja("TU MISIÓN DE ESTA SEMANA", mis, PF.MICROHABITO[mis] if mis else
+                   ("Tus hábitos van muy bien", "Mantén tu rutina y desafíate con una prueba de unidad completa."), "", "")
+        cajas = Table([[c1, c2]], colWidths=[ancho_util / 2 - 3, ancho_util / 2 - 3], hAlign="LEFT")
+        cajas.setStyle(TableStyle([
+            ("BOX", (0, 0), (0, 0), 1, colors.HexColor("#86EFAC")), ("BACKGROUND", (0, 0), (0, 0), colors.HexColor("#F0FDF4")),
+            ("BOX", (1, 0), (1, 0), 1, colors.HexColor("#FDBA74")), ("BACKGROUND", (1, 0), (1, 0), colors.HexColor("#FFF7ED")),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 8), ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+            ("TOPPADDING", (0, 0), (-1, -1), 6), ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+        ]))
+        story += [cajas]
+
+        story.append(Paragraph("Formatos que más disfrutas", e_h))
+        if res["formatos_top"] and not res["versatil"]:
+            story.append(Paragraph("Tus favoritos: <b>" + esc(" y ".join(PF.DIMENSIONES[f][0] for f in res["formatos_top"])) + "</b>", e_n))
+        else:
+            story.append(Paragraph("Te acomodan varios formatos por igual.", e_n))
+        story += [Spacer(1, 3), _barras(PF.FORMATOS), Spacer(1, 3), Paragraph(esc(PF.NOTA_FORMATOS), e_chico)]
+
+        story.append(Paragraph("Tus estrategias de estudio", e_h))
+        story += [_barras(PF.ESTRATEGIAS), Spacer(1, 3),
+                  Paragraph("Las más efectivas según la investigación son recordar sin mirar, estudiar repartido en el tiempo y "
+                            "explicar con tus palabras (Dunlosky y cols., 2013).", e_chico)]
+
+        story.append(Paragraph("Tu autorregulación", e_h))
+        story.append(_barras(PF.REGULACION))
+        if dims.get("ans", 0) >= 4:
+            story += [Spacer(1, 4), Paragraph(esc(PF.MENSAJE_NERVIOS), e_n)]
+
+        story.append(Paragraph("Recursos de CogniMorph para ti", e_h))
+        for rec in PF.recomendaciones(res, materiales):
+            story.append(Paragraph(esc(rec["grupo"]).upper(), e_rot))
+            story.append(Paragraph(f"<b>{esc(rec['titulo'])}</b>", e_n))
+            story.append(Paragraph(esc(rec["texto"]), e_n))
+            story.append(Spacer(1, 5))
+
+        story.append(Paragraph("¿Qué significa cada cosa?", e_h))
+        for d in PF.ESTRATEGIAS + PF.REGULACION:
+            story.append(Paragraph(f"<b>{esc(PF.DIMENSIONES[d][0])}:</b> {esc(PF.DESCRIPCION_DIM[d])}", e_chico))
+        story += [Spacer(1, 8), Paragraph(esc(PF.NOTA_LIMITES), e_chico)]
+
+        buffer = BytesIO()
+        doc = SimpleDocTemplate(buffer, pagesize=LETTER, topMargin=2.2 * cm, bottomMargin=2.0 * cm,
+                                leftMargin=MARGEN_LATERAL_PDF, rightMargin=MARGEN_LATERAL_PDF,
+                                title="Mi mapa de estudio", author="CogniMorph — DMYF UDLA")
+
+        def _encabezado_pie(canvas_obj, doc_obj):
+            _dibujar_encabezado_pie_pdf(canvas_obj, doc_obj, asignatura, ruta_logo)
+
+        doc.build(story, onFirstPage=_encabezado_pie, onLaterPages=_encabezado_pie)
+        return buffer.getvalue()
+    except Exception as _e:
+        import traceback
+        st.session_state["pf_pdf_error"] = "".join(traceback.format_exception_only(type(_e), _e)).strip()
+        return None
+
+
+def _pdf_mapa_cacheado(perfil, alumno_nombre, asignatura, materiales):
+    """Genera el PDF una sola vez por mapa (evita rehacerlo en cada interacción de la página)."""
+    clave = (str(perfil.get("fecha")), json.dumps(perfil.get("dims"), sort_keys=True), alumno_nombre, asignatura)
+    if st.session_state.get("pf_pdf_clave") != clave or not st.session_state.get("pf_pdf_bytes"):
+        st.session_state["pf_pdf_error"] = ""
+        st.session_state["pf_pdf_bytes"] = generar_pdf_mapa_estudio(perfil, alumno_nombre, asignatura, ruta_udla, materiales)
+        st.session_state["pf_pdf_clave"] = clave
+    return st.session_state.get("pf_pdf_bytes")
+
+
+def _perfil_boton_pdf(contenedor, perfil, alumno_nombre, asignatura, materiales, key):
+    pdf = _pdf_mapa_cacheado(perfil, alumno_nombre, asignatura or "CogniMorph", materiales)
+    if pdf:
+        contenedor.download_button("📄 Descargar mi mapa (PDF)", data=pdf, file_name="mi_mapa_de_estudio.pdf",
+                                   mime="application/pdf", key=key)
+    else:
+        contenedor.caption("⚠️ No pude preparar el PDF en este momento. Intenta de nuevo más tarde.")
+        if _es_admin and st.session_state.get("pf_pdf_error"):
+            contenedor.code(st.session_state["pf_pdf_error"])
+
+
 def _perfil_aplicar_recomendacion(rec):
     if rec["accion"] == "prompt":
         st.session_state.perfil_prompt_pendiente = rec["dato"]
@@ -1335,7 +1465,7 @@ def _perfil_aplicar_recomendacion(rec):
     st.rerun()
 
 
-def _perfil_resultado(alumno_nombre, materiales):
+def _perfil_resultado(alumno_nombre, materiales, asignatura=""):
     perfil = _perfil_guardado()
     if not perfil or not perfil.get("dims"):
         st.session_state.perfil_vista = None
@@ -1413,7 +1543,8 @@ def _perfil_resultado(alumno_nombre, materiales):
                 if st.button(etiquetas[rec["accion"]], key=f"pf_rec_btn_{i}"):
                     _perfil_aplicar_recomendacion(rec)
     st.caption(PF.NOTA_LIMITES)
-    b1, b2, _b3 = st.columns([1, 1, 2])
+    b0, b1, b2 = st.columns([1.2, 1, 1])
+    _perfil_boton_pdf(b0, perfil, alumno_nombre, asignatura, materiales, "pf_pdf")
     if b1.button("🔄 Repetir el cuestionario", key="pf_repetir_res"):
         _perfil_iniciar()
         st.rerun()
@@ -1422,7 +1553,7 @@ def _perfil_resultado(alumno_nombre, materiales):
         st.rerun()
 
 
-def dibujar_modulo_perfil(alumno_nombre, materiales):
+def dibujar_modulo_perfil(alumno_nombre, materiales, asignatura=""):
     """Panel principal de Mi mapa de estudio: tarjeta de invitación, cuestionario o resultado."""
     if PF is None:
         return
@@ -1432,12 +1563,12 @@ def dibujar_modulo_perfil(alumno_nombre, materiales):
         _perfil_cuestionario()
     elif vista == "resultado":
         with st.container(key="perfil_panel"):
-            _perfil_resultado(alumno_nombre, materiales)
+            _perfil_resultado(alumno_nombre, materiales, asignatura)
     elif not _perfil_guardado():
         _perfil_hero()
 
 
-def dibujar_tarjeta_perfil_sidebar():
+def dibujar_tarjeta_perfil_sidebar(alumno_nombre="", asignatura="", materiales=None):
     """Tarjeta de la barra lateral: descubrir, ver o repetir el Mapa de estudio."""
     if PF is None:
         return
@@ -1449,6 +1580,7 @@ def dibujar_tarjeta_perfil_sidebar():
             st.caption(f"Completado el {_fecha_corta(perfil.get('fecha'))}.")
             if st.button("Ver mi mapa", key="pf_ver"):
                 st.session_state.perfil_vista = "resultado"
+            _perfil_boton_pdf(st, perfil, alumno_nombre, asignatura, materiales or [], "pf_pdf_lateral")
             if st.button("Repetir el cuestionario", key="pf_repetir"):
                 _perfil_iniciar()
         else:
@@ -2777,7 +2909,7 @@ with st.sidebar:
             st.caption(f"🆔 ID: {alumno_activo['id']}")
     st.session_state.alumno_id_activo = alumno_activo["id"]
     dibujar_panel_gamificacion(panel_gamificacion)  # dibujo inicial; se vuelve a dibujar al final del script
-    dibujar_tarjeta_perfil_sidebar()
+    dibujar_tarjeta_perfil_sidebar(alumno_activo["nombre"], asignatura_sel, materiales_disponibles)
     if _es_admin:
         dibujar_resumen_docente_perfiles()
 
@@ -2812,7 +2944,7 @@ st.markdown(f"""
 """, unsafe_allow_html=True)
 
 # Mi mapa de estudio: invitación (si aún no lo hace), cuestionario o resultado
-dibujar_modulo_perfil(alumno_activo["nombre"], materiales_disponibles)
+dibujar_modulo_perfil(alumno_activo["nombre"], materiales_disponibles, asignatura_sel)
 
 _ruta_html = ruta_clases_html(cod_materia) + ruta_evaluaciones_html(cod_materia)
 if _ruta_html:
