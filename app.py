@@ -5,6 +5,10 @@ from tutor_core import (
     TutorCore, estructura_unidades, interpretar_alcance, clases_de_evaluacion, plan_control,
     texto_pregunta_alcance, texto_aclaracion_alcance, clases_relevantes,
 )
+try:
+    import perfil_estudio as PF  # "Mi mapa de estudio": cuestionario de perfil de estudio
+except Exception:
+    PF = None
 import json
 import os
 import re
@@ -635,6 +639,70 @@ st.markdown("""
     [data-testid="stBottom"], [data-testid="stBottom"] > div { background: transparent !important; }
     [data-testid="stChatInput"] { border-radius: 20px !important; box-shadow: 0 5px 0 #E0E7FF; border: 2px solid #C7D2FE; background: #FFFFFF; }
     .udla-footer { background-color: #312E81 !important; }
+    /* ===== Mi mapa de estudio ===== */
+    .st-key-card_perfil { background: #FFFFFF; border-radius: 22px; box-shadow: 0 6px 0 #E0E7FF; padding: 12px 14px; margin-bottom: 14px; }
+    .st-key-perfil_hero { background: linear-gradient(135deg, #4F46E5 0%, #7C3AED 55%, #F97316 130%); border-radius: 22px;
+        padding: 18px 22px 16px; margin-bottom: 14px; box-shadow: 0 6px 0 #3730A3; color: #FFFFFF; }
+    .pf-hero-t { font-size: 1.25rem; font-weight: 900; margin-bottom: 4px; color: #FFFFFF; }
+    .pf-hero-s { font-size: 0.93rem; color: #E0E7FF; margin-bottom: 10px; line-height: 1.35; max-width: 880px; }
+    .pf-hero-s b { color: #FFFFFF; }
+    .pf-hero-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .pf-hero-chips span { background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.35); border-radius: 99px;
+        padding: 2px 11px; font-size: 0.78rem; font-weight: 700; color: #FFFFFF; }
+    .pf-brujula { display: inline-block; animation: pf-giro 3.2s ease-in-out infinite; transform-origin: 50% 50%; }
+    @keyframes pf-giro { 0%,100% { transform: rotate(-14deg); } 50% { transform: rotate(18deg); } }
+    @media (prefers-reduced-motion: reduce) { .pf-brujula { animation: none; } }
+    .st-key-perfil_hero .stButton>button { background: #FFFFFF !important; color: #C2410C !important; border: 2px solid #FFEDD5 !important;
+        box-shadow: 0 4px 0 #C2410C !important; font-size: 1rem !important; padding: 0.45rem 1.2rem !important; }
+    .st-key-perfil_hero .stButton>button:hover { background: #FFF7ED !important; color: #9A3412 !important; }
+
+    .st-key-perfil_panel { background: #FFFFFF; border: 2px solid #C7D2FE; border-radius: 22px; padding: 16px 20px 12px;
+        margin-bottom: 16px; box-shadow: 0 6px 0 #E0E7FF; }
+    .pf-prog { display: flex; gap: 6px; margin-bottom: 10px; }
+    .pf-paso { flex: 1; height: 8px; border-radius: 99px; background: #E0E7FF; }
+    .pf-paso.hecho { background: #22C55E; } .pf-paso.actual { background: linear-gradient(90deg, #F97316, #FBBF24); }
+    .pf-q-cab { display: flex; gap: 10px; align-items: center; margin-bottom: 4px; }
+    .pf-q-cab > span { font-size: 1.8rem; }
+    .pf-q-t { font-weight: 900; color: #3730A3; font-size: 1.05rem; }
+    .pf-q-s { color: #475569; font-size: 0.9rem; }
+    .pf-escala { font-size: 0.76rem; color: #64748B; background: #F1F5F9; border-radius: 10px; padding: 5px 10px; margin: 6px 0 8px; }
+    .pf-escala b { color: #4338CA; }
+    .st-key-perfil_panel [data-testid="stRadio"] { border-top: 1px solid #EEF2FF; padding: 6px 0 2px; }
+    .st-key-perfil_panel [data-testid="stRadio"] label p { font-size: 0.92rem; }
+    .st-key-perfil_panel [data-testid="stRadio"] > label { font-weight: 700; color: #1E293B; }
+
+    .pf-carta { background: linear-gradient(135deg, #EEF2FF, #FFF7ED); border: 2px solid #C7D2FE; border-radius: 20px; padding: 14px 16px 12px; margin-bottom: 12px; }
+    .pf-cab { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+    .pf-cab-ic { font-size: 2.2rem; }
+    .pf-cab-t { font-weight: 900; font-size: 1.3rem; color: #3730A3; line-height: 1.1; }
+    .pf-cab-s { color: #64748B; font-size: 0.82rem; }
+    .pf-aviso { background: #FEF3C7; border: 2px solid #FCD34D; color: #92400E; border-radius: 12px; padding: 6px 10px; font-size: 0.82rem; margin-bottom: 8px; }
+    .pf-dos { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+    .pf-dest { background: #FFFFFF; border-radius: 16px; padding: 10px 12px; }
+    .pf-dest small { display: block; font-weight: 800; font-size: 0.74rem; letter-spacing: .02em; margin-bottom: 2px; }
+    .pf-dest b { display: block; font-size: 1.02rem; color: #1E293B; margin-bottom: 3px; }
+    .pf-dest span { font-size: 0.84rem; color: #475569; line-height: 1.3; display: block; }
+    .pf-super { border: 2px solid #86EFAC; } .pf-super small { color: #166534; }
+    .pf-mision { border: 2px solid #FDBA74; } .pf-mision small { color: #C2410C; }
+    .pf-bloque { background: #FFFFFF; border-radius: 18px; padding: 10px 14px 10px; margin-bottom: 10px; box-shadow: 0 4px 0 #E0E7FF; }
+    .pf-bt { font-weight: 900; color: #4338CA; font-size: 0.98rem; margin-bottom: 6px; }
+    .pf-bt-recs { margin: 8px 0 6px; font-size: 1.05rem; }
+    .pf-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+    .pf-chip { background: #FFEDD5; color: #9A3412; border: 2px solid #FDBA74; border-radius: 99px; padding: 2px 12px; font-weight: 800; font-size: 0.85rem; }
+    .pf-fila { display: grid; grid-template-columns: minmax(150px, 1.1fr) 2fr 105px; gap: 8px; align-items: center; padding: 3px 0; }
+    .pf-fila.pf-top .pf-et { color: #C2410C; font-weight: 800; }
+    .pf-et { font-size: 0.86rem; color: #334155; }
+    .pf-barra { height: 10px; background: #E8ECF4; border-radius: 99px; overflow: hidden; }
+    .pf-barra i { display: block; height: 100%; border-radius: 99px; background: #818CF8; }
+    .pf-barra i.alta { background: #22C55E; } .pf-barra i.media { background: #818CF8; } .pf-barra i.baja { background: #FB923C; } .pf-barra i.neutra { background: #94A3B8; }
+    .pf-val { font-size: 0.74rem; font-weight: 800; text-align: right; color: #475569; }
+    .pf-val.alta { color: #166534; } .pf-val.baja { color: #C2410C; }
+    .pf-nota { font-size: 0.76rem; color: #64748B; margin-top: 6px; line-height: 1.3; }
+    .pf-rec-g { font-size: 0.7rem; font-weight: 800; color: #6366F1; text-transform: uppercase; letter-spacing: .03em; }
+    .pf-rec-t { font-weight: 900; color: #1E293B; font-size: 0.98rem; margin: 2px 0; }
+    .pf-rec-x { font-size: 0.84rem; color: #475569; margin-bottom: 6px; line-height: 1.3; }
+    div[class*="st-key-pf_rec_"]:not([class*="btn"]) { background: #F8FAFF; border: 2px solid #E0E7FF; border-radius: 16px; padding: 10px 12px 6px; margin-bottom: 8px; }
+    @media (max-width: 640px) { .pf-fila { grid-template-columns: 1fr 1fr; } .pf-fila .pf-barra { grid-column: 1 / 2; } .pf-fila .pf-val { grid-column: 2 / 3; text-align: left; } .pf-et { grid-column: 1 / 3; } }
 </style>
 """, unsafe_allow_html=True)
 
@@ -901,6 +969,8 @@ class StudentTracker:
 INSIGNIAS = [
     {"id": "primer_paso", "icono": "🧠", "nombre": "Primer paso",
      "como": "Haz tu primera consulta a CogniMorph."},
+    {"id": "mapa_estudio", "icono": "🧭", "nombre": "Brújula",
+     "como": "Completa tu Mapa de estudio (el cuestionario de la portada)."},
     {"id": "curiosidad", "icono": "💬", "nombre": "Curiosidad activa",
      "como": "Llega a 10 consultas."},
     {"id": "oido", "icono": "🎧", "nombre": "Oído atento",
@@ -921,6 +991,7 @@ INSIGNIAS = [
 NOMBRES_NIVEL = ["Explorador/a", "Aprendiz", "Analista", "Estratega", "Experto/a", "Maestro/a"]
 XP_POR_NIVEL = 100
 XP_CONSULTA, XP_MATERIAL, XP_MAPA, XP_PRUEBA_BASE, XP_POR_ACIERTO, XP_INSIGNIA = 10, 15, 15, 20, 2, 25
+XP_PERFIL = 30
 
 
 def _hoy_chile_iso():
@@ -945,6 +1016,8 @@ def _gam_registro():
     g.setdefault("mapas", 0)
     g.setdefault("pruebas", {})
     g.setdefault("insignias", {})
+    g.setdefault("perfil", None)  # Mi mapa de estudio (último resultado)
+    g.setdefault("perfil_historial", [])
     return g
 
 
@@ -952,6 +1025,8 @@ def _insignia_cumplida(ins_id, g):
     pruebas = list(g["pruebas"].values())
     if ins_id == "primer_paso":
         return g["consultas"] >= 1
+    if ins_id == "mapa_estudio":
+        return bool(g.get("perfil"))
     if ins_id == "curiosidad":
         return g["consultas"] >= 10
     if ins_id == "oido":
@@ -1003,6 +1078,13 @@ def gam_evento(evento, **kw):
         elif evento == "mapa":
             g["mapas"] += 1
             g["xp"] += XP_MAPA
+        elif evento == "perfil":
+            if not g.get("perfil"):  # el XP se entrega una sola vez; repetir el cuestionario no suma
+                g["xp"] += XP_PERFIL
+            g["perfil"] = kw["perfil"]
+            hist = g.setdefault("perfil_historial", [])
+            hist.append({"fecha": kw["perfil"].get("fecha"), "dims": kw["perfil"].get("dims")})
+            del hist[:-5]
         elif evento == "prueba":
             clave = kw["clave"]
             if clave in g["pruebas"]:
@@ -1101,10 +1183,299 @@ def dibujar_panel_gamificacion(contenedor):
                 f"- Cada consulta: **+{XP_CONSULTA} XP**\n"
                 f"- Abrir un material de apoyo nuevo (podcast, canción o video): **+{XP_MATERIAL} XP**\n"
                 f"- Recibir un mapa conceptual: **+{XP_MAPA} XP**\n"
+                f"- Completar tu Mapa de estudio (una sola vez): **+{XP_PERFIL} XP**\n"
                 f"- Enviar una prueba: **+{XP_PRUEBA_BASE} XP** y **+{XP_POR_ACIERTO} XP** por cada acierto\n"
                 f"- Cada insignia nueva: **+{XP_INSIGNIA} XP**\n\n"
                 f"Cada {XP_POR_NIVEL} XP subes de nivel."
             )
+
+
+# --- MI MAPA DE ESTUDIO: cuestionario de perfil de estudio (ver perfil_estudio.py) ---
+# No es un test de "estilos de aprendizaje" (sin respaldo experimental): mide preferencias de formato (solo para
+# enganchar), estrategias de estudio reales y autorregulación, y con eso recomienda recursos de CogniMorph.
+def _perfil_guardado():
+    try:
+        return _gam_registro().get("perfil")
+    except Exception:
+        return None
+
+
+def _fecha_corta(iso):
+    try:
+        a, m, d = str(iso).split("-")
+        return f"{d}/{m}/{a}"
+    except Exception:
+        return ""
+
+
+def _perfil_iniciar():
+    """Parte el cuestionario desde cero (el resultado anterior se conserva hasta terminar el nuevo)."""
+    for k in [k for k in st.session_state.keys() if str(k).startswith("pf_")]:
+        del st.session_state[k]
+    st.session_state.perfil_resp = {}
+    st.session_state.perfil_paso = 0
+    st.session_state.perfil_vista = "cuestionario"
+
+
+def _perfil_resetear_si_cambia_estudiante():
+    ctx = st.session_state.get("alumno_id_activo")
+    if st.session_state.get("perfil_ctx") != ctx:
+        st.session_state.perfil_ctx = ctx
+        st.session_state.perfil_vista = None
+        st.session_state.perfil_resp = {}
+        st.session_state.perfil_paso = 0
+        for k in [k for k in st.session_state.keys() if str(k).startswith("pf_")]:
+            del st.session_state[k]
+
+
+def _barra_perfil_html(dim, media, destacado=False):
+    nombre, icono, _bloque = PF.DIMENSIONES[dim]
+    clase, etiqueta = PF.nivel(dim, media)
+    if dim in ("ans", "pas"):
+        clase = "neutra"  # son datos descriptivos, no "buenos" ni "malos"
+    pct = max(4, int(round((media - 1) / 4 * 100)))
+    extra = " pf-top" if destacado else ""
+    return (
+        f'<div class="pf-fila{extra}"><div class="pf-et">{icono} {html.escape(nombre)}</div>'
+        f'<div class="pf-barra"><i class="{clase}" style="width:{pct}%"></i></div>'
+        f'<div class="pf-val {clase}">{html.escape(etiqueta)}</div></div>'
+    )
+
+
+def _perfil_hero():
+    """Tarjeta llamativa de la portada (solo si el estudiante todavía no ha hecho el cuestionario)."""
+    with st.container(key="perfil_hero"):
+        st.markdown(
+            '<div class="pf-hero-t"><span class="pf-brujula">🧭</span> ¿Quieres descubrir cómo estudiar mejor?</div>'
+            f'<div class="pf-hero-s">Responde {PF.N_ITEMS} afirmaciones cortas y recibe tu <b>Mapa de estudio</b>: '
+            "los formatos que más disfrutas, tus superpoderes de estudio, una misión para esta semana y "
+            "recursos de CogniMorph elegidos para ti.</div>"
+            '<div class="pf-hero-chips"><span>⏱️ unos '
+            f'{PF.MINUTOS_ESTIMADOS} minutos</span><span>🏅 Insignia «Brújula» + {XP_PERFIL} XP</span>'
+            "<span>📝 Sin nota ni respuestas correctas</span></div>",
+            unsafe_allow_html=True,
+        )
+        if st.button("🚀 ¡Descubrir mi mapa de estudio!", key="pf_empezar"):
+            _perfil_iniciar()
+            st.rerun()
+
+
+def _perfil_cuestionario():
+    paso = int(st.session_state.get("perfil_paso", 0))
+    bloques = ["A", "B", "C"]
+    paso = max(0, min(paso, 2))
+    bloque = bloques[paso]
+    info = PF.BLOQUES[bloque]
+    resp = st.session_state.setdefault("perfil_resp", {})
+    semilla = str(st.session_state.get("alumno_id_activo", ""))
+
+    with st.container(key="perfil_panel"):
+        pasos_html = "".join(
+            f'<span class="pf-paso {"hecho" if i < paso else ("actual" if i == paso else "")}"></span>' for i in range(3)
+        )
+        st.markdown(
+            f'<div class="pf-prog">{pasos_html}</div>'
+            f'<div class="pf-q-cab"><span>{info["emoji"]}</span><div><div class="pf-q-t">Paso {paso + 1} de 3 · '
+            f'{html.escape(info["titulo"])}</div><div class="pf-q-s">{html.escape(info["instruccion"])}</div></div></div>'
+            '<div class="pf-escala">' + " · ".join(f"<b>{k}</b> {html.escape(v)}" for k, v in info["escala"].items()) + "</div>",
+            unsafe_allow_html=True,
+        )
+        if paso == 0:
+            st.caption(
+                "No hay respuestas correctas: responde pensando en cómo estudias realmente, no en cómo «debería» ser. "
+                "Tus respuestas se guardan en tu progreso para que CogniMorph te recomiende mejor."
+            )
+        items = PF.items_del_bloque(bloque, semilla)
+        with st.form(f"pf_form_{bloque}", border=False):
+            valores = {}
+            for it in items:
+                previo = resp.get(it["id"])
+                valores[it["id"]] = st.radio(
+                    it["texto"], [1, 2, 3, 4, 5], index=([1, 2, 3, 4, 5].index(previo) if previo in (1, 2, 3, 4, 5) else None),
+                    horizontal=True, key=f"pf_{it['id']}",
+                )
+            c1, c2, c3 = st.columns([1, 1, 1])
+            atras = c1.form_submit_button("← Atrás", disabled=(paso == 0))
+            sig = c3.form_submit_button("Ver mi mapa ✨" if paso == 2 else "Siguiente →")
+        for k, v in valores.items():
+            if v is not None:
+                resp[k] = v
+        if atras:
+            st.session_state.perfil_paso = paso - 1
+            st.rerun()
+        if sig:
+            faltan = [k for k, v in valores.items() if v is None]
+            if faltan:
+                st.warning(f"Te faltan {len(faltan)} afirmaciones por responder en este paso.")
+            elif paso < 2:
+                st.session_state.perfil_paso = paso + 1
+                st.rerun()
+            else:
+                res = PF.puntuar(resp)
+                perfil = {"fecha": _hoy_chile_iso(), "resp": dict(resp), "dims": res["dims"],
+                          "formatos_top": res["formatos_top"], "versatil": res["versatil"], "uniforme": res["uniforme"]}
+                gam_evento("perfil", perfil=perfil)
+                st.session_state.perfil_vista = "resultado"
+                st.rerun()
+        if st.button("Salir sin terminar", key="pf_salir"):
+            st.session_state.perfil_vista = None
+            st.rerun()
+
+
+def _perfil_aplicar_recomendacion(rec):
+    if rec["accion"] == "prompt":
+        st.session_state.perfil_prompt_pendiente = rec["dato"]
+    elif rec["accion"] == "prueba":
+        st.session_state.selector_alcance = "prueba"
+        st.toast("Elige la clase o unidad de tu prueba (más abajo).", icon="📝")
+    else:
+        st.session_state.selector_alcance = "repasar"
+        st.toast("Elige la clase que quieres repasar (más abajo).", icon="📖")
+    st.session_state.perfil_vista = None
+    st.rerun()
+
+
+def _perfil_resultado(alumno_nombre, materiales):
+    perfil = _perfil_guardado()
+    if not perfil or not perfil.get("dims"):
+        st.session_state.perfil_vista = None
+        return
+    dims = perfil["dims"]
+    res = {"dims": dims, "formatos_top": perfil.get("formatos_top") or [], "versatil": perfil.get("versatil", True)}
+    sup, mis = PF.superpoder(dims), PF.mision(dims)
+
+    def _dest(clase, rotulo, d, texto):
+        n, ic, _b = PF.DIMENSIONES[d]
+        return (f'<div class="pf-dest {clase}"><small>{rotulo}</small><b>{ic} {html.escape(n)}</b>'
+                f'<span>{html.escape(texto)}</span></div>')
+
+    destacados = (
+        _dest("pf-super", "⭐ Tu superpoder", sup, PF.DESCRIPCION_DIM[sup]) if sup else
+        '<div class="pf-dest pf-super"><small>🌱 Punto de partida</small><b>Estás construyendo tu método</b>'
+        "<span>Todos estos hábitos se entrenan. Empieza por tu misión de esta semana.</span></div>"
+    ) + (
+        _dest("pf-mision", "🎯 Tu misión de esta semana", mis, PF.MICROHABITO[mis]) if mis else
+        '<div class="pf-dest pf-mision"><small>🏆 Reto</small><b>Tus hábitos van muy bien</b>'
+        "<span>Mantén tu rutina y desafíate con una prueba de unidad completa.</span></div>"
+    )
+    aviso = ""
+    if perfil.get("uniforme"):
+        aviso = ('<div class="pf-aviso">Respondiste casi todo igual, así que este mapa es poco informativo. '
+                 "Si quieres, repítelo con calma para que sea más útil.</div>")
+    st.markdown(
+        '<div class="pf-carta"><div class="pf-cab"><span class="pf-cab-ic">🧭</span><div>'
+        f'<div class="pf-cab-t">Tu Mapa de estudio</div><div class="pf-cab-s">{html.escape(alumno_nombre)} · '
+        f'{html.escape(_fecha_corta(perfil.get("fecha")))}</div></div></div>{aviso}'
+        f'<div class="pf-dos">{destacados}</div></div>',
+        unsafe_allow_html=True,
+    )
+
+    # Bloque A: formatos favoritos
+    if res["formatos_top"] and not res["versatil"]:
+        chips = "".join(
+            f'<span class="pf-chip">{PF.DIMENSIONES[f][1]} {html.escape(PF.DIMENSIONES[f][0])}</span>' for f in res["formatos_top"]
+        )
+    else:
+        chips = '<span class="pf-chip">🌈 Te acomodan varios formatos por igual</span>'
+    barras_a = "".join(_barra_perfil_html(f, dims[f], destacado=(f in res["formatos_top"])) for f in PF.FORMATOS if f in dims)
+    barras_b = "".join(_barra_perfil_html(d, dims[d]) for d in PF.ESTRATEGIAS if d in dims)
+    barras_c = "".join(_barra_perfil_html(d, dims[d]) for d in PF.REGULACION if d in dims)
+    st.markdown(
+        f'<div class="pf-bloque"><div class="pf-bt">🎨 Formatos que más disfrutas</div><div class="pf-chips">{chips}</div>'
+        f'{barras_a}<div class="pf-nota">{html.escape(PF.NOTA_FORMATOS)}</div></div>'
+        f'<div class="pf-bloque"><div class="pf-bt">⚙️ Tus estrategias de estudio</div>{barras_b}'
+        '<div class="pf-nota">Las más efectivas según la investigación son recordar sin mirar, estudiar repartido en el '
+        "tiempo y explicar con tus palabras (Dunlosky y cols., 2013).</div></div>"
+        f'<div class="pf-bloque"><div class="pf-bt">🧭 Tu autorregulación</div>{barras_c}</div>',
+        unsafe_allow_html=True,
+    )
+    with st.expander("¿Qué significa cada cosa?"):
+        for d in PF.ESTRATEGIAS + PF.REGULACION:
+            n, ic, _b = PF.DIMENSIONES[d]
+            st.markdown(f"**{ic} {n}** — {PF.DESCRIPCION_DIM[d]}")
+    if dims.get("ans", 0) >= 4:
+        st.info(PF.MENSAJE_NERVIOS)
+
+    # Recursos de CogniMorph recomendados
+    recs = PF.recomendaciones(res, materiales)
+    st.markdown('<div class="pf-bt pf-bt-recs">🎁 Recursos de CogniMorph para ti</div>', unsafe_allow_html=True)
+    cols = st.columns(2)
+    etiquetas = {"prompt": "Probar ahora", "prueba": "Hacer una prueba", "repasar": "Elegir una clase"}
+    for i, rec in enumerate(recs):
+        with cols[i % 2]:
+            with st.container(key=f"pf_rec_{i}"):
+                st.markdown(
+                    f'<div class="pf-rec-g">{html.escape(rec["grupo"])}</div>'
+                    f'<div class="pf-rec-t">{rec["icono"]} {html.escape(rec["titulo"])}</div>'
+                    f'<div class="pf-rec-x">{html.escape(rec["texto"])}</div>',
+                    unsafe_allow_html=True,
+                )
+                if st.button(etiquetas[rec["accion"]], key=f"pf_rec_btn_{i}"):
+                    _perfil_aplicar_recomendacion(rec)
+    st.caption(PF.NOTA_LIMITES)
+    b1, b2, _b3 = st.columns([1, 1, 2])
+    if b1.button("🔄 Repetir el cuestionario", key="pf_repetir_res"):
+        _perfil_iniciar()
+        st.rerun()
+    if b2.button("✖ Cerrar", key="pf_cerrar_res"):
+        st.session_state.perfil_vista = None
+        st.rerun()
+
+
+def dibujar_modulo_perfil(alumno_nombre, materiales):
+    """Panel principal de Mi mapa de estudio: tarjeta de invitación, cuestionario o resultado."""
+    if PF is None:
+        return
+    _perfil_resetear_si_cambia_estudiante()
+    vista = st.session_state.get("perfil_vista")
+    if vista == "cuestionario":
+        _perfil_cuestionario()
+    elif vista == "resultado":
+        with st.container(key="perfil_panel"):
+            _perfil_resultado(alumno_nombre, materiales)
+    elif not _perfil_guardado():
+        _perfil_hero()
+
+
+def dibujar_tarjeta_perfil_sidebar():
+    """Tarjeta de la barra lateral: descubrir, ver o repetir el Mapa de estudio."""
+    if PF is None:
+        return
+    _perfil_resetear_si_cambia_estudiante()
+    perfil = _perfil_guardado()
+    with st.container(key="card_perfil"):
+        st.markdown('<div class="sidebar-card-title">🧭 Mi mapa de estudio</div>', unsafe_allow_html=True)
+        if perfil:
+            st.caption(f"Completado el {_fecha_corta(perfil.get('fecha'))}.")
+            if st.button("Ver mi mapa", key="pf_ver"):
+                st.session_state.perfil_vista = "resultado"
+            if st.button("Repetir el cuestionario", key="pf_repetir"):
+                _perfil_iniciar()
+        else:
+            st.caption(f"Descubre cómo estudiar mejor ({PF.MINUTOS_ESTIMADOS} min) y recibe recursos a tu medida.")
+            if st.button("Descubrir mi mapa", key="pf_descubrir"):
+                _perfil_iniciar()
+
+
+def dibujar_resumen_docente_perfiles():
+    """Solo con ?admin=1: resumen AGREGADO (sin nombres) de los mapas de estudio completados."""
+    if PF is None:
+        return
+    try:
+        perfiles = [g.get("perfil") for g in (st.session_state.tracker.data.get("gamificacion") or {}).values()]
+        ag = PF.resumen_agregado(perfiles)
+        if not ag:
+            st.caption("🧭 Mapas de estudio completados: 0")
+            return
+        with st.expander(f"🧭 Mapas de estudio (agregado) · n = {ag['n']}"):
+            nombres = {f: PF.DIMENSIONES[f][0] for f in PF.FORMATOS}
+            st.markdown("**Formatos favoritos (n de estudiantes):** " + ", ".join(f"{nombres[f]} {ag['formatos'][f]}" for f in PF.FORMATOS)
+                        + f" · sin preferencia marcada {ag['versatiles']}")
+            filas = [f"- {PF.DIMENSIONES[d][1]} {PF.DIMENSIONES[d][0]}: **{ag['medias'][d]:.2f}**" for d in PF.ESTRATEGIAS + PF.REGULACION]
+            st.markdown("**Medias (1–5):**\n" + "\n".join(filas))
+            st.caption("Autorreporte orientativo, instrumento sin validar. No usar para decisiones individuales.")
+    except Exception:
+        pass
 
 
 def _fechas_clases(cron):
@@ -2297,6 +2668,11 @@ def generar_saludo(asignatura_sel, alumno_activo):
         "- 📝 Armarte preguntas de práctica o quizzes formativos para autoevaluarte.\n"
         "- 🩺 Trabajar casos clínicos aplicados a lo que estás viendo.\n\n"
     )
+    if PF is not None and not _perfil_guardado():
+        saludo += (
+            "🧭 Y si quieres sacarle más provecho a CogniMorph, te invito a descubrir tu **Mapa de estudio** "
+            "(unos 4 minutos, está en la tarjeta de arriba): así te recomiendo recursos y técnicas a tu medida.\n\n"
+        )
     if alumno_activo["riesgo"] == "ALTO":
         saludo += (
             f"Además, vi que te podría servir reforzar **{alumno_activo['tema_debil']}** — "
@@ -2401,6 +2777,9 @@ with st.sidebar:
             st.caption(f"🆔 ID: {alumno_activo['id']}")
     st.session_state.alumno_id_activo = alumno_activo["id"]
     dibujar_panel_gamificacion(panel_gamificacion)  # dibujo inicial; se vuelve a dibujar al final del script
+    dibujar_tarjeta_perfil_sidebar()
+    if _es_admin:
+        dibujar_resumen_docente_perfiles()
 
     with st.container(key="card_guia"):
         st.markdown('<div class="sidebar-card-title">📄 Subir guía extra</div>', unsafe_allow_html=True)
@@ -2432,13 +2811,16 @@ st.markdown(f"""
 </div>
 """, unsafe_allow_html=True)
 
+# Mi mapa de estudio: invitación (si aún no lo hace), cuestionario o resultado
+dibujar_modulo_perfil(alumno_activo["nombre"], materiales_disponibles)
+
 _ruta_html = ruta_clases_html(cod_materia) + ruta_evaluaciones_html(cod_materia)
 if _ruta_html:
     st.markdown(_ruta_html, unsafe_allow_html=True)
 
 # (La alerta temprana ya no se muestra en pantalla: el riesgo es información interna; ver la tarjeta de estudiante de la barra lateral con ?admin=1.)
 
-prompt_sugerido = None
+prompt_sugerido = st.session_state.pop("perfil_prompt_pendiente", None)
 # control_pendiente reemplaza el viejo enfoque de "pedirle el control al tutor conversacional":
 # cuando se llena, más abajo se llama directo a TutorCore.generar_control() (salida JSON forzada
 # por schema) en vez de esperar a que el modelo decida solo escribir los bloques quiz/pareados —
@@ -2723,6 +3105,7 @@ elif texto_a_enviar:
                 estudiante_info=alumno_activo,
                 materiales_disponibles=materiales_disponibles,
                 contenidos_evaluaciones=cargar_contenidos_evaluaciones(cod_materia),
+                perfil_estudio=(PF.resumen_para_tutor(_perfil_guardado()) if PF is not None else ""),
             )
             # Si el tutor ofreció una prueba (marca interna), se oculta la marca y se recuerda para entender
             # la próxima respuesta del estudiante (ver _resolver_pedido_prueba).
