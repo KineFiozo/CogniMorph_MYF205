@@ -1098,7 +1098,8 @@ class TutorCore:
     def __init__(self, api_key=None):
         self.api_key = api_key or os.environ.get("GEMINI_API_KEY", "")
 
-    def _construir_system_instruction(self, estudiante_info, cronograma, materiales=None, contenidos_evaluaciones=None):
+    def _construir_system_instruction(self, estudiante_info, cronograma, materiales=None, contenidos_evaluaciones=None,
+                                      perfil_estudio=""):
         """
         Arma las instrucciones completas del modelo: identidad + contexto del estudiante activo
         (si se conoce) + cronograma oficial (si se conoce) + contenidos por evaluación (si se
@@ -1125,6 +1126,10 @@ class TutorCore:
                 f"- Nivel de riesgo académico: {estudiante_info.get('riesgo', 'NO DEFINIDO')}\n"
                 f"- Temas débiles detectados previamente: {estudiante_info.get('tema_debil', 'Ninguno')}"
             )
+
+        if perfil_estudio:
+            # Resumen del cuestionario "Mi mapa de estudio" (autorreporte del propio estudiante; ver perfil_estudio.py).
+            bloques.append(perfil_estudio)
 
         if cronograma:
             bloques.append(
@@ -1202,7 +1207,8 @@ class TutorCore:
         return contents
 
     def responder(self, historial_chat, pregunta_usuario, contexto_material="", cronograma=None,
-                  estudiante_info=None, materiales_disponibles=None, contenidos_evaluaciones=None):
+                  estudiante_info=None, materiales_disponibles=None, contenidos_evaluaciones=None,
+                  perfil_estudio=""):
         if not self.api_key:
             return "⚠️ Por favor, ingresa tu clave de API de Gemini en la barra lateral para activar el tutor."
 
@@ -1213,7 +1219,7 @@ class TutorCore:
 
         contents = self._construir_contents(historial_chat, pregunta_usuario, contexto_material)
         system_instruction = self._construir_system_instruction(
-            estudiante_info, cronograma, materiales_disponibles, contenidos_evaluaciones
+            estudiante_info, cronograma, materiales_disponibles, contenidos_evaluaciones, perfil_estudio
         )
         modelos_a_probar = elegir_modelos_a_intentar(client)
 
