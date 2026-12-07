@@ -665,6 +665,10 @@ st.markdown("""
     .st-key-saludo_acciones .stButton > button:hover { background: #FFF7ED !important; color: #C2410C !important; box-shadow: none !important;
         transform: none !important; cursor: pointer; }
     .st-key-saludo_acciones .stButton > button:hover p { text-decoration: underline; }
+    .st-key-apertura_botones { flex-direction: row !important; flex-wrap: wrap; gap: 8px !important; margin: 8px 0 2px; }
+    .st-key-apertura_botones .stButton > button { border-radius: 999px !important; border: 2px solid #C7D2FE !important; background: #FFFFFF !important;
+        color: #3730A3 !important; font-weight: 700 !important; padding: 6px 16px !important; min-height: 0 !important; box-shadow: 0 3px 0 #E0E7FF !important; }
+    .st-key-apertura_botones .stButton > button:hover { border-color: #F97316 !important; color: #C2410C !important; background: #FFF7ED !important; }
     .saludo-detalle { margin: 0 0 12px 44px; font-size: 0.86rem; color: #64748B; line-height: 1.35; border-left: 3px solid #C7D2FE; padding-left: 10px; }
     @media (max-width: 640px) { .saludo-detalle { margin-left: 10px; } }
 
@@ -2863,20 +2867,107 @@ def generar_saludo(asignatura_sel, alumno_activo):
     return intro + "\n\n" + "\n".join(lineas) + "\n\n" + cola
 
 
-def _accion_saludo(tipo, asignatura):
+# --- DIÁLOGO DE APERTURA (Repasar / Armar pruebas / Casos clínicos) ---
+# Al elegir una de estas tres acciones del saludo, el tutor abre la conversación con una pregunta fija (sin llamar
+# al modelo): no se asume que el estudiante quiera trabajar la última clase. Debajo del mensaje hay dos atajos
+# ("La última clase" y "Elegir otra clase o unidad"), y el estudiante también puede responder escribiendo.
+_APERTURA_USUARIO = {
+    "repasar": "Quiero repasar un tema.",
+    "prueba": "Quiero hacer una prueba de práctica.",
+    "caso": "Quiero trabajar un caso clínico.",
+}
+_APERTURA_TUTOR = {
+    "repasar": "¡Excelente, {n}! 📖 ¿Qué quieres repasar hoy?",
+    "prueba": "¡Excelente, {n}! 📝 ¿De qué quieres que armemos tu prueba de práctica? Puede ser una clase o una unidad completa.",
+    "caso": "¡Excelente, {n}! 🩺 ¿Sobre qué tema quieres trabajar un caso clínico?",
+}
+
+
+def _primer_nombre(nombre_completo):
+    partes = (nombre_completo or "").split()
+    return partes[0].capitalize() if partes else ""
+
+
+def _ultima_clase(cod_materia):
+    """(n, nombre) de la clase más reciente que ya empezó según el calendario, o None si el curso no trae fechas."""
+    try:
+        cron = cargar_cronograma(cod_materia)
+        fechas = _fechas_clases(cron)
+        if not fechas:
+            return None
+        hoy = date.fromisoformat(_hoy_chile_iso())
+        pasadas = [(f, n) for n, f in fechas.items() if f <= hoy]
+        if not pasadas:
+            return None
+        n = max(pasadas)[1]
+        for u in estructura_unidades(cron):
+            for c in u["clases"]:
+                if c["n"] == n:
+                    return n, c["nombre"]
+        return None
+    except Exception:
+        return None
+
+
+def _abrir_dialogo_apertura(tipo, nombre_alumno):
+    """Agrega al chat el turno fijo que abre el diálogo (se ejecuta como callback, antes de redibujar la página)."""
+    ya = st.session_state.get("dialogo_apertura")
+    msgs = st.session_state.get("mensajes") or []
+    if ya and ya.get("tipo") == tipo and ya.get("idx") == len(msgs) - 1:
+        return  # ya está abierto y es lo último de la conversación: no se duplica
+    st.session_state.selector_alcance = None
+    # si venía esperando el alcance de una prueba, solo se conserva cuando ahora se pidió una prueba
+    st.session_state.esperando_alcance_control = {"eval": None} if tipo == "prueba" else None
+    msgs.append({"role": "user", "content": _APERTURA_USUARIO[tipo]})
+    msgs.append({"role": "assistant", "content": _APERTURA_TUTOR[tipo].format(n=_primer_nombre(nombre_alumno) or "")
+                 .replace("Excelente, !", "Excelente!")})
+    st.session_state.mensajes = msgs
+    st.session_state.dialogo_apertura = {"tipo": tipo, "idx": len(msgs) - 1}
+
+
+def _apertura_responder(tipo, modo, n=None, nombre=None):
+    """Callback de los atajos del diálogo: 'ultima' envía lo pedido sobre la última clase; 'otra' abre el selector."""
+    if modo == "otra":
+        st.session_state.selector_alcance = tipo
+        return
+    if tipo == "prueba":
+        st.session_state.pedido_prueba_pendiente_ui = f"clase {n}"
+    elif tipo == "repasar":
+        st.session_state.prompt_pendiente_ui = f"Quiero repasar la clase {n} ({nombre}). Ayúdame a estudiarla paso a paso."
+    else:
+        st.session_state.prompt_pendiente_ui = f"Quiero trabajar un caso clínico aplicado a la clase {n} ({nombre})."
+
+
+def _mostrar_atajos_apertura(tipo, cod_materia):
+    """Los dos botones bajo el mensaje de apertura. Se ocultan mientras el selector está abierto."""
+    if st.session_state.get("selector_alcance"):
+        return
+    ult = _ultima_clase(cod_materia)
+    hay_unidades = bool(estructura_unidades(cargar_cronograma(cod_materia)))
+    if not ult and not hay_unidades:
+        return
+    with st.container(key="apertura_botones"):
+        if ult:
+            st.button(
+                f"📌 La última clase (C{ult[0]}: {ult[1]})", key=f"apertura_ultima_{tipo}",
+                on_click=_apertura_responder, args=(tipo, "ultima", ult[0], ult[1]),
+            )
+        if hay_unidades:
+            st.button(
+                "🗂️ Elegir otra clase o unidad", key=f"apertura_otra_{tipo}",
+                on_click=_apertura_responder, args=(tipo, "otra"),
+            )
+
+
+def _accion_saludo(tipo, asignatura, nombre_alumno=""):
     """Callback de los textos clicables del saludo (se ejecuta antes de redibujar la página)."""
     if tipo == "fechas":
         st.session_state.prompt_pendiente_ui = (
             f"¿Cuáles son las fechas de las evaluaciones y solemnes programadas para {asignatura}?"
         )
         st.session_state.selector_alcance = None
-    elif tipo == "repasar":
-        st.session_state.selector_alcance = "repasar"
-    elif tipo == "prueba":
-        st.session_state.selector_alcance = "prueba"
-    elif tipo == "caso":
-        st.session_state.prompt_pendiente_ui = "Quiero trabajar un caso clínico aplicado a la clase más reciente."
-        st.session_state.selector_alcance = None
+    else:  # repasar / prueba / caso: se abre el diálogo (ver _abrir_dialogo_apertura)
+        _abrir_dialogo_apertura(tipo, nombre_alumno)
 
 
 def _mostrar_saludo_interactivo(asignatura_sel, alumno_activo):
@@ -2884,7 +2975,7 @@ def _mostrar_saludo_interactivo(asignatura_sel, alumno_activo):
     st.markdown(intro)
     with st.container(key="saludo_acciones"):
         for clave, texto in _TEXTO_ACCIONES_SALUDO:
-            st.button(texto, key=f"saludo_{clave}", on_click=_accion_saludo, args=(clave, asignatura_sel))
+            st.button(texto, key=f"saludo_{clave}", on_click=_accion_saludo, args=(clave, asignatura_sel, alumno_activo["nombre"]))
             if clave == "prueba":
                 st.markdown(f'<div class="saludo-detalle">{_DETALLE_PRUEBA}</div>', unsafe_allow_html=True)
     st.markdown(cola)
@@ -3042,63 +3133,77 @@ prompt_sugerido = st.session_state.pop("prompt_pendiente_ui", None)
 # por schema) en vez de esperar a que el modelo decida solo escribir los bloques quiz/pareados —
 # ver la nota junto a ControlGeneradoSchema en tutor_core.py sobre por qué se cambió de enfoque.
 control_pendiente = None
-pedido_prueba_banner = None  # texto del campo del banner si el estudiante pulsó "¡Quiero hacer una prueba!"
+pedido_prueba_banner = st.session_state.pop("pedido_prueba_pendiente_ui", None)  # p. ej. "clase 7" (atajo del diálogo de pruebas)
 
 # (El banner "¿Te sientes list@ para ponerte a prueba?" y los botones rápidos se integraron al saludo de CogniMorph:
 # ahora son textos clicables dentro del primer mensaje; ver _mostrar_saludo_interactivo.)
 
-# Selector de alcance: aparece al pulsar "Repasar cualquier tema" o "Armarte preguntas de práctica" del saludo y le da
-# al estudiante la lista de unidades y clases del cronograma para elegir.
-_modo_selector = st.session_state.get("selector_alcance")
-if _modo_selector in ("repasar", "prueba"):
-    _unidades_sel = estructura_unidades(cargar_cronograma(cod_materia))
-    _opciones_sel = {}  # etiqueta -> ("unidad"|"clase", numero, nombre)
-    for _u in _unidades_sel:
-        _ns = [c["n"] for c in _u["clases"]]
-        _etq = ", ".join(str(n) for n in _ns[:-1]) + (" y " if len(_ns) > 1 else "") + str(_ns[-1]) if _ns else ""
-        _opciones_sel[f"📚 Toda la {_u['etiqueta']} (clases {_etq})"] = ("unidad", _u["numero"], _u["etiqueta"])
-        for _c in _u["clases"]:
-            _opciones_sel[f"     Clase {_c['n']} · {_c['nombre']}"] = ("clase", _c["n"], _c["nombre"])
-    _ph_selector = st.empty()
-    with _ph_selector.container(key="cognimorph_selector_alcance"):
-        st.markdown(
-            "**¿De qué clase o unidad quieres "
-            + ("repasar?" if _modo_selector == "repasar" else "hacer la prueba?")
-            + "**"
-        )
-        _eleccion = st.selectbox(
-            "Elige una clase o unidad:", list(_opciones_sel.keys()), index=None,
+# Selector de alcance: se abre con "Elegir otra clase o unidad" del diálogo de apertura (o desde las recomendaciones
+# del Mapa de estudio) y le da al estudiante la lista de unidades y clases del cronograma. Si el diálogo de apertura
+# es lo último del chat, se dibuja justo debajo de él; si no, aquí arriba (ver _selector_alcance_ui).
+def _selector_alcance_ui():
+    """Dibuja el selector si está abierto. Devuelve (prompt_para_el_tutor | None, pedido_de_prueba | None)."""
+    modo = st.session_state.get("selector_alcance")
+    if modo not in ("repasar", "prueba", "caso"):
+        return None, None
+    unidades = estructura_unidades(cargar_cronograma(cod_materia))
+    opciones = {}  # etiqueta -> ("unidad"|"clase", numero, nombre)
+    for u in unidades:
+        ns = [c["n"] for c in u["clases"]]
+        etq = ", ".join(str(n) for n in ns[:-1]) + (" y " if len(ns) > 1 else "") + str(ns[-1]) if ns else ""
+        opciones[f"📚 Toda la {u['etiqueta']} (clases {etq})"] = ("unidad", u["numero"], u["etiqueta"])
+        for c in u["clases"]:
+            opciones[f"     Clase {c['n']} · {c['nombre']}"] = ("clase", c["n"], c["nombre"])
+    ph = st.empty()
+    pregunta = {"repasar": "repasar?", "prueba": "hacer la prueba?", "caso": "trabajar el caso clínico?"}[modo]
+    with ph.container(key="cognimorph_selector_alcance"):
+        st.markdown("**¿De qué clase o unidad quieres " + pregunta + "**")
+        eleccion = st.selectbox(
+            "Elige una clase o unidad:", list(opciones.keys()), index=None,
             placeholder="Elige una clase o una unidad completa…", key="selector_alcance_valor",
             label_visibility="collapsed",
-        ) if _opciones_sel else None
-        _c1, _c2 = st.columns([1, 1])
-        _empezar = _c1.button(
+        ) if opciones else None
+        c1, c2 = st.columns([1, 1])
+        empezar = c1.button(
             "✅ Empezar", key="selector_alcance_empezar",
-            disabled=(_eleccion is None and bool(_opciones_sel)),
+            disabled=(eleccion is None and bool(opciones)),
         )
-        if _c2.button("✖ Cancelar", key="selector_alcance_cancelar"):
+        if c2.button("✖ Cancelar", key="selector_alcance_cancelar"):
             st.session_state.selector_alcance = None
             st.rerun()
-    if _empezar:
-        st.session_state.selector_alcance = None
-        _ph_selector.empty()  # cierra el selector en este mismo turno (antes quedaba visible hasta el siguiente)
-        if _eleccion is None:  # cronograma sin unidades legibles: caminos simples
-            if _modo_selector == "prueba":
-                pedido_prueba_banner = ""
-            else:
-                prompt_sugerido = "Quiero repasar. ¿Qué clase o unidad me recomiendas para partir?"
-        else:
-            _tipo_e, _num_e, _nombre_e = _opciones_sel[_eleccion]
-            if _modo_selector == "prueba":
-                pedido_prueba_banner = f"{'unidad' if _tipo_e == 'unidad' else 'clase'} {_num_e}"
-            elif _tipo_e == "clase":
-                prompt_sugerido = (
-                    f"Quiero repasar la clase {_num_e} ({_nombre_e}). Ayúdame a estudiarla paso a paso."
-                )
-            else:
-                prompt_sugerido = (
-                    f"Quiero repasar la unidad {_num_e}. Ayúdame a estudiarla clase por clase, paso a paso."
-                )
+    if not empezar:
+        return None, None
+    st.session_state.selector_alcance = None
+    ph.empty()  # cierra el selector en este mismo turno (antes quedaba visible hasta el siguiente)
+    if eleccion is None:  # cronograma sin unidades legibles: caminos simples
+        if modo == "prueba":
+            return None, ""
+        if modo == "caso":
+            return "Quiero trabajar un caso clínico. ¿Qué clase o unidad me recomiendas para partir?", None
+        return "Quiero repasar. ¿Qué clase o unidad me recomiendas para partir?", None
+    tipo, num, nombre = opciones[eleccion]
+    if modo == "prueba":
+        return None, f"{'unidad' if tipo == 'unidad' else 'clase'} {num}"
+    if modo == "caso":
+        if tipo == "clase":
+            return f"Quiero trabajar un caso clínico aplicado a la clase {num} ({nombre}).", None
+        return f"Quiero trabajar un caso clínico aplicado a la unidad {num}. Elige una de sus clases y parte por ahí.", None
+    if tipo == "clase":
+        return f"Quiero repasar la clase {num} ({nombre}). Ayúdame a estudiarla paso a paso.", None
+    return f"Quiero repasar la unidad {num}. Ayúdame a estudiarla clase por clase, paso a paso.", None
+
+
+def _dialogo_apertura_al_final():
+    d = st.session_state.get("dialogo_apertura")
+    return bool(d) and d.get("idx") == len(st.session_state.get("mensajes") or []) - 1
+
+
+if not _dialogo_apertura_al_final():
+    _p_sel, _b_sel = _selector_alcance_ui()
+    if _p_sel is not None:
+        prompt_sugerido = _p_sel
+    if _b_sel is not None:
+        pedido_prueba_banner = _b_sel
 
 # Historial de Chat
 # Se reinicia el saludo/chat cada vez que cambia la asignatura o el estudiante activo
@@ -3107,6 +3212,7 @@ if _modo_selector in ("repasar", "prueba"):
 contexto_chat_actual = (cod_materia, alumno_activo["id"])
 if st.session_state.get("contexto_chat_activo") != contexto_chat_actual:
     st.session_state.contexto_chat_activo = contexto_chat_actual
+    st.session_state.dialogo_apertura = None
     st.session_state.mensajes = [
         {"role": "assistant", "content": generar_saludo(asignatura_sel, alumno_activo)}
     ]
@@ -3117,12 +3223,26 @@ for idx, m in enumerate(st.session_state.mensajes):
         if m["role"] == "assistant" and idx == 0:
             _mostrar_saludo_interactivo(asignatura_sel, alumno_activo)
         elif m["role"] == "assistant":
-            mostrar_respuesta_tutor(
-                m["content"], key_sufijo=f"hist_{idx}", permitir_descarga=True,
-                asignatura_sel=asignatura_sel, ruta_logo=ruta_udla, materiales_disponibles=materiales_disponibles,
-            )
+            _es_apertura = (st.session_state.get("dialogo_apertura") or {}).get("idx") == idx
+            if _es_apertura:
+                st.markdown(m["content"])
+            else:
+                mostrar_respuesta_tutor(
+                    m["content"], key_sufijo=f"hist_{idx}", permitir_descarga=True,
+                    asignatura_sel=asignatura_sel, ruta_logo=ruta_udla, materiales_disponibles=materiales_disponibles,
+                )
+            if _es_apertura and idx == len(st.session_state.mensajes) - 1:
+                _mostrar_atajos_apertura(st.session_state.dialogo_apertura["tipo"], cod_materia)
         else:
             st.markdown(m["content"])
+
+# Si el diálogo de apertura es lo último del chat, el selector se dibuja aquí, justo debajo.
+if _dialogo_apertura_al_final():
+    _p_sel, _b_sel = _selector_alcance_ui()
+    if _p_sel is not None:
+        prompt_sugerido = _p_sel
+    if _b_sel is not None:
+        pedido_prueba_banner = _b_sel
 
 # Entrada de consulta
 # OJO: st.chat_input() se llama SIEMPRE, sin importar si prompt_sugerido ya trae algo — si esto
