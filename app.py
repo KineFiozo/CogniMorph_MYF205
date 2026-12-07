@@ -639,6 +639,35 @@ st.markdown("""
     [data-testid="stBottom"], [data-testid="stBottom"] > div { background: transparent !important; }
     [data-testid="stChatInput"] { border-radius: 20px !important; box-shadow: 0 5px 0 #E0E7FF; border: 2px solid #C7D2FE; background: #FFFFFF; }
     .udla-footer { background-color: #312E81 !important; }
+    /* ===== Menús desplegables (Ruta del curso / Rutas de evaluaciones) ===== */
+    .st-key-menu_ruta_curso, .st-key-menu_ruta_eval { margin-bottom: 10px; }
+    .st-key-menu_ruta_curso [data-testid="stExpander"], .st-key-menu_ruta_eval [data-testid="stExpander"] {
+        background: #FFFFFF; border: 2px solid #C7D2FE !important; border-radius: 18px; box-shadow: 0 5px 0 #E0E7FF; overflow: hidden; }
+    .st-key-menu_ruta_curso [data-testid="stExpander"] summary, .st-key-menu_ruta_eval [data-testid="stExpander"] summary {
+        padding: 14px 20px; color: #3730A3; cursor: pointer; transition: background .15s; }
+    .st-key-menu_ruta_curso [data-testid="stExpander"] summary:hover, .st-key-menu_ruta_eval [data-testid="stExpander"] summary:hover {
+        background: #EEF2FF; }
+    .st-key-menu_ruta_curso [data-testid="stExpander"] summary p, .st-key-menu_ruta_eval [data-testid="stExpander"] summary p {
+        font-size: 1.12rem; line-height: 1.3; margin: 0; }
+    .st-key-menu_ruta_curso [data-testid="stExpander"] summary p span, .st-key-menu_ruta_eval [data-testid="stExpander"] summary p span {
+        font-size: 0.82rem; font-weight: 600; }
+    .st-key-menu_ruta_curso [data-testid="stExpander"] details[open] summary, .st-key-menu_ruta_eval [data-testid="stExpander"] details[open] summary {
+        border-bottom: 2px solid #E0E7FF; }
+
+    /* ===== Saludo: textos clicables ===== */
+    .st-key-saludo_acciones { gap: 0.05rem !important; margin: 4px 0 8px; }
+    .st-key-saludo_acciones .stButton { margin: 0; }
+    .st-key-saludo_acciones .stButton > button { line-height: 1.3 !important; }
+    .st-key-saludo_acciones .stButton > button { background: transparent !important; border: none !important; box-shadow: none !important;
+        color: #1E293B !important; font-weight: 600 !important; justify-content: flex-start !important; text-align: left !important;
+        padding: 5px 10px !important; min-height: 0 !important; width: 100%; border-radius: 10px !important; transform: none !important; }
+    .st-key-saludo_acciones .stButton > button p { text-align: left; font-size: 1rem; }
+    .st-key-saludo_acciones .stButton > button:hover { background: #FFF7ED !important; color: #C2410C !important; box-shadow: none !important;
+        transform: none !important; cursor: pointer; }
+    .st-key-saludo_acciones .stButton > button:hover p { text-decoration: underline; }
+    .saludo-detalle { margin: 0 0 12px 44px; font-size: 0.86rem; color: #64748B; line-height: 1.35; border-left: 3px solid #C7D2FE; padding-left: 10px; }
+    @media (max-width: 640px) { .saludo-detalle { margin-left: 10px; } }
+
     /* ===== Mi mapa de estudio ===== */
     .st-key-card_perfil { background: #FFFFFF; border-radius: 22px; box-shadow: 0 6px 0 #E0E7FF; padding: 12px 14px; margin-bottom: 14px; }
     .st-key-perfil_hero { background: linear-gradient(135deg, #4F46E5 0%, #7C3AED 55%, #F97316 130%); border-radius: 22px;
@@ -1454,7 +1483,7 @@ def _perfil_boton_pdf(contenedor, perfil, alumno_nombre, asignatura, materiales,
 
 def _perfil_aplicar_recomendacion(rec):
     if rec["accion"] == "prompt":
-        st.session_state.perfil_prompt_pendiente = rec["dato"]
+        st.session_state.prompt_pendiente_ui = rec["dato"]
     elif rec["accion"] == "prueba":
         st.session_state.selector_alcance = "prueba"
         st.toast("Elige la clase o unidad de tu prueba (más abajo).", icon="📝")
@@ -1663,8 +1692,7 @@ def ruta_clases_html(cod_materia):
                 f'<div class="ruta-u-titulo">{html.escape(u["etiqueta"])}</div>{"".join(filas)}</div>'
             )
         return (
-            '<div class="ruta-clases"><div class="ruta-titulo">🧭 Ruta del curso '
-            '<span>según el calendario · ✔ ya vista · ▶ esta semana</span></div>'
+            '<div class="ruta-clases">'
             f'<div class="ruta-grid">{"".join(tarjetas)}</div></div>'
         )
     except Exception:
@@ -1769,8 +1797,7 @@ def ruta_evaluaciones_html(cod_materia):
                 f'{filas}</div>'
             )
         return (
-            '<div class="ruta-clases ruta-evaluaciones"><div class="ruta-titulo">📝 Rutas de evaluaciones '
-            '<span>qué clases entran en cada una · en verde ✔ ya realizada · ▶ la próxima</span></div>'
+            '<div class="ruta-clases ruta-evaluaciones">'
             f'<div class="ruta-grid ruta-grid-eval">{"".join(tarjetas)}</div></div>'
         )
     except Exception:
@@ -2791,28 +2818,76 @@ def mostrar_respuesta_tutor(texto, key_sufijo, permitir_descarga=True, asignatur
             )
 
 # --- SALUDO INICIAL (neutral, orienta sobre todo lo que el tutor puede hacer) ---
-def generar_saludo(asignatura_sel, alumno_activo):
-    saludo = (
+# El saludo muestra 4 textos clicables (hacen lo que antes hacían los botones rápidos y el banner de la prueba).
+_DETALLE_PRUEBA = (
+    "Elige una <b>clase</b> (10 preguntas de selección múltiple + 10 términos pareados) o una <b>unidad</b> "
+    "completa (24 preguntas + 10 términos pareados). Verás tu retroalimentación y tu puntaje al enviar la prueba."
+)
+_TEXTO_ACCIONES_SALUDO = [
+    ("fechas", "📅 Fechas de evaluaciones y qué contenidos entran en cada una, según el cronograma oficial."),
+    ("repasar", "📖 Repasar cualquier tema del curso contigo, a tu ritmo."),
+    ("prueba", "📝 Armarte preguntas de práctica o quizzes formativos para autoevaluarte."),
+    ("caso", "🩺 Trabajar casos clínicos aplicados a lo que estás viendo."),
+]
+
+
+def _saludo_partes(asignatura_sel, alumno_activo):
+    """(intro, cola) del saludo; las 4 acciones van entre ambas."""
+    intro = (
         f"¡Hola **{alumno_activo['nombre']}**! Soy **CogniMorph**, tu tutor inteligente de {asignatura_sel}.\n\n"
-        "Puedo ayudarte con cosas como:\n"
-        "- 📅 Fechas de evaluaciones y qué contenidos entran en cada una, según el cronograma oficial.\n"
-        "- 📖 Repasar cualquier tema del curso contigo, a tu ritmo.\n"
-        "- 📝 Armarte preguntas de práctica o quizzes formativos para autoevaluarte.\n"
-        "- 🩺 Trabajar casos clínicos aplicados a lo que estás viendo.\n\n"
+        "Puedo ayudarte con cosas como (pulsa la que quieras):"
     )
+    cola = ""
     if PF is not None and not _perfil_guardado():
-        saludo += (
+        cola += (
             "🧭 Y si quieres sacarle más provecho a CogniMorph, te invito a descubrir tu **Mapa de estudio** "
             "(unos 4 minutos, está en la tarjeta de arriba): así te recomiendo recursos y técnicas a tu medida.\n\n"
         )
     if alumno_activo["riesgo"] == "ALTO":
-        saludo += (
+        cola += (
             f"Además, vi que te podría servir reforzar **{alumno_activo['tema_debil']}** — "
             "¿partimos por ahí o prefieres otra cosa?"
         )
     else:
-        saludo += "¿Por dónde quieres partir hoy?"
-    return saludo
+        cola += "¿Por dónde quieres partir hoy?"
+    return intro, cola
+
+
+def generar_saludo(asignatura_sel, alumno_activo):
+    """Texto plano del saludo (es el que guarda el historial y ve el modelo como primer mensaje)."""
+    intro, cola = _saludo_partes(asignatura_sel, alumno_activo)
+    lineas = [f"- {t}" for k, t in _TEXTO_ACCIONES_SALUDO]
+    # el detalle de la prueba va como subtema de "Armarte preguntas de práctica"
+    detalle = re.sub(r"</?b>", "**", _DETALLE_PRUEBA)
+    lineas.insert(3, f"    - {detalle}")
+    return intro + "\n\n" + "\n".join(lineas) + "\n\n" + cola
+
+
+def _accion_saludo(tipo, asignatura):
+    """Callback de los textos clicables del saludo (se ejecuta antes de redibujar la página)."""
+    if tipo == "fechas":
+        st.session_state.prompt_pendiente_ui = (
+            f"¿Cuáles son las fechas de las evaluaciones y solemnes programadas para {asignatura}?"
+        )
+        st.session_state.selector_alcance = None
+    elif tipo == "repasar":
+        st.session_state.selector_alcance = "repasar"
+    elif tipo == "prueba":
+        st.session_state.selector_alcance = "prueba"
+    elif tipo == "caso":
+        st.session_state.prompt_pendiente_ui = "Quiero trabajar un caso clínico aplicado a la clase más reciente."
+        st.session_state.selector_alcance = None
+
+
+def _mostrar_saludo_interactivo(asignatura_sel, alumno_activo):
+    intro, cola = _saludo_partes(asignatura_sel, alumno_activo)
+    st.markdown(intro)
+    with st.container(key="saludo_acciones"):
+        for clave, texto in _TEXTO_ACCIONES_SALUDO:
+            st.button(texto, key=f"saludo_{clave}", on_click=_accion_saludo, args=(clave, asignatura_sel))
+            if clave == "prueba":
+                st.markdown(f'<div class="saludo-detalle">{_DETALLE_PRUEBA}</div>', unsafe_allow_html=True)
+    st.markdown(cola)
 
 
 # --- ESTADO DE SESIÓN ---
@@ -2946,13 +3021,22 @@ st.markdown(f"""
 # Mi mapa de estudio: invitación (si aún no lo hace), cuestionario o resultado
 dibujar_modulo_perfil(alumno_activo["nombre"], materiales_disponibles, asignatura_sel)
 
-_ruta_html = ruta_clases_html(cod_materia) + ruta_evaluaciones_html(cod_materia)
-if _ruta_html:
-    st.markdown(_ruta_html, unsafe_allow_html=True)
+# Ruta del curso y Rutas de evaluaciones: menús desplegables (cerrados al entrar). El texto del botón es estable
+# a propósito: si cambiara en cada visita, Streamlit olvidaría si el estudiante lo dejó abierto o cerrado.
+_ruta_curso_html = ruta_clases_html(cod_materia)
+if _ruta_curso_html:
+    with st.container(key="menu_ruta_curso"):
+        with st.expander("🧭 **Ruta del curso**  \n:gray[según el calendario · ✔ ya vista · ▶ esta semana]", expanded=False):
+            st.markdown(_ruta_curso_html, unsafe_allow_html=True)
+_ruta_eval_html = ruta_evaluaciones_html(cod_materia)
+if _ruta_eval_html:
+    with st.container(key="menu_ruta_eval"):
+        with st.expander("📝 **Rutas de evaluaciones**  \n:gray[qué clases entran en cada una · en verde ✔ ya realizada · ▶ la próxima]", expanded=False):
+            st.markdown(_ruta_eval_html, unsafe_allow_html=True)
 
 # (La alerta temprana ya no se muestra en pantalla: el riesgo es información interna; ver la tarjeta de estudiante de la barra lateral con ?admin=1.)
 
-prompt_sugerido = st.session_state.pop("perfil_prompt_pendiente", None)
+prompt_sugerido = st.session_state.pop("prompt_pendiente_ui", None)
 # control_pendiente reemplaza el viejo enfoque de "pedirle el control al tutor conversacional":
 # cuando se llena, más abajo se llama directo a TutorCore.generar_control() (salida JSON forzada
 # por schema) en vez de esperar a que el modelo decida solo escribir los bloques quiz/pareados —
@@ -2960,29 +3044,10 @@ prompt_sugerido = st.session_state.pop("perfil_prompt_pendiente", None)
 control_pendiente = None
 pedido_prueba_banner = None  # texto del campo del banner si el estudiante pulsó "¡Quiero hacer una prueba!"
 
-# --- TARJETA QUE INVITA A LA PRUEBA (clase: 10 + 10 / unidad: 24 + 10) ---
-st.markdown(
-    '<div class="cognimorph-banner-control">'
-    '<div class="titulo-banner">🎯 ¿Te sientes list@ para ponerte a prueba?</div>'
-    '<div class="texto-banner">Pulsa <b>¡Quiero hacer una prueba!</b> y elige una <b>clase</b> '
-    "(10 preguntas de selección múltiple + 10 términos pareados) o una <b>unidad</b> completa "
-    "(24 preguntas + 10 términos pareados). Verás tu retroalimentación y tu puntaje al enviar la prueba.</div></div>",
-    unsafe_allow_html=True,
-)
+# (El banner "¿Te sientes list@ para ponerte a prueba?" y los botones rápidos se integraron al saludo de CogniMorph:
+# ahora son textos clicables dentro del primer mensaje; ver _mostrar_saludo_interactivo.)
 
-# --- BOTONES DE ACCIÓN RÁPIDA ---
-st.markdown("💡 **Acciones y consultas rápidas:**")
-col1, col2, col3 = st.columns(3)
-
-if col1.button("📅 ¿Cuándo son las próximas evaluaciones?"):
-    prompt_sugerido = f"¿Cuáles son las fechas de las evaluaciones y solemnes programadas para {asignatura_sel}?"
-    st.session_state.selector_alcance = None
-if col2.button("📖 Repasar clase o unidad", key="btn_repasar_clase_unidad"):
-    st.session_state.selector_alcance = "repasar"
-if col3.button("📝 ¡Quiero hacer una prueba!", key="btn_quiero_prueba"):
-    st.session_state.selector_alcance = "prueba"
-
-# Selector de alcance: aparece al pulsar "Repasar clase o unidad" o "¡Quiero hacer una prueba!" y le da
+# Selector de alcance: aparece al pulsar "Repasar cualquier tema" o "Armarte preguntas de práctica" del saludo y le da
 # al estudiante la lista de unidades y clases del cronograma para elegir.
 _modo_selector = st.session_state.get("selector_alcance")
 if _modo_selector in ("repasar", "prueba"):
@@ -3049,10 +3114,11 @@ if st.session_state.get("contexto_chat_activo") != contexto_chat_actual:
 for idx, m in enumerate(st.session_state.mensajes):
     avatar_actual = ruta_avatar if m["role"] == "assistant" else "👤"
     with st.chat_message(m["role"], avatar=avatar_actual):
-        if m["role"] == "assistant":
-            # El saludo inicial (idx 0) no necesita botón de descarga.
+        if m["role"] == "assistant" and idx == 0:
+            _mostrar_saludo_interactivo(asignatura_sel, alumno_activo)
+        elif m["role"] == "assistant":
             mostrar_respuesta_tutor(
-                m["content"], key_sufijo=f"hist_{idx}", permitir_descarga=(idx > 0),
+                m["content"], key_sufijo=f"hist_{idx}", permitir_descarga=True,
                 asignatura_sel=asignatura_sel, ruta_logo=ruta_udla, materiales_disponibles=materiales_disponibles,
             )
         else:
